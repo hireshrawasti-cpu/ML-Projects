@@ -1,0 +1,72 @@
+import google.generativeai as genai
+import speech_recognition as sr
+import pyttsx3
+import logging
+import textwrap
+
+logging.basicConfig(
+    filename="ai_call_agent.log",
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+GENIE_API_KEY = "AIzaSyAlyUtGXyqJ-w31P9ERppYFS9DurHhW7OI"
+genai.configure(api_key=GENIE_API_KEY)
+MODEL = genai.GenerativeModel("gemini-2.5-flash")
+
+recognizer = sr.Recognizer()
+engine = pyttsx3.init()
+engine.setProperty("rate", 165)
+
+def speak(text):
+    logging.info(f"Agent: {text}")
+    print("\n🤖 Agent:", text)
+    # Split long text into smaller chunks for TTS
+    for chunk in textwrap.wrap(text, 120):
+        engine.say(chunk)
+        engine.runAndWait()
+
+def listen():
+    with sr.Microphone() as source:
+        print("\n🎤 Listening...")
+        logging.info("Listening for user input...")
+        try:
+            audio = recognizer.listen(source, phrase_time_limit=4)
+            text = recognizer.recognize_google(audio)
+            print("🧑 You:", text)
+            logging.info(f"User: {text}")
+            return text
+        except sr.UnknownValueError:
+            logging.warning("Could not understand audio")
+            return ""
+        except sr.RequestError as e:
+            logging.error(f"STT service error: {e}")
+            return ""
+
+def agent_response(user_input):
+    prompt = f"You are a friendly AI agent. Respond naturally to: {user_input}"
+    logging.info(f"Generating AI response for prompt: {prompt}")
+    try:
+        response = MODEL.generate_content(prompt)
+        logging.info(f"AI response: {response.text}")
+        return response.text
+    except Exception as e:
+        logging.error(f"AI processing error: {e}")
+        return "Sorry, I couldn't process that."
+
+print("📞 AI Voice Agent Started. Say 'bye' to end the conversation.\n")
+logging.info("AI Voice Agent Started")
+
+while True:
+    try:
+        user_text = listen()
+        if user_text.lower() in ["bye", "exit", "goodbye"]:
+            speak("Goodbye! It was nice talking to you.")
+            logging.info("Conversation ended by user")
+            break
+        if user_text.strip() != "":
+            reply = agent_response(user_text)
+            speak(reply)
+    except Exception as e:
+        logging.error(f"Main loop error: {e}")
+        continue
